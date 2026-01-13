@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HogarYa - Premium Rentals</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap"
+        rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#6366f1">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        // Registro del Service Worker para PWA
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => {
+                navigator.serviceWorker.register('./sw.js')
+                    .then(reg => console.log('🚀 PWA: Service Worker listo!', reg))
+                    .catch(err => console.log('❌ PWA: Error en el registro', err));
+            });
+        }
+    </script>
+    <style>
+        #conn-status {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            z-index: 9999;
+            background: #22c55e;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        .modal-body-auth {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+    </style>
+</head>
+
+<body>
+    <div id="conn-status"></div>
+
+    <div id="app">
+        <!-- Header -->
+        <header class="main-header">
+            <div class="logo"><i data-lucide="home"></i> <span>HogarYa</span></div>
+            <div class="header-actions">
+                <button id="post-btn" class="btn-primary-sm">Publicar</button>
+                <div class="profile-circle" id="profile-btn"><i data-lucide="user"></i></div>
+            </div>
+        </header>
+
+        <!-- Filtros -->
+        <section class="search-section" id="search-area">
+            <div class="search-container">
+                <div class="search-input-wrapper">
+                    <i data-lucide="search" class="search-icon"></i>
+                    <input type="text" id="area-search" placeholder="¿Dónde quieres vivir?">
+                </div>
+            </div>
+            <div class="category-pills">
+                <button class="pill active">Todos</button>
+                <button class="pill">Casas</button>
+                <button class="pill">Deptos</button>
+                <button class="pill">Oficinas</button>
+            </div>
+        </section>
+
+        <!-- Panel de Usuario -->
+        <section id="dashboard-section" class="hidden" style="padding: 1.5rem;">
+            <div class="dashboard-header">
+                <h2>Panel de Control</h2>
+                <div id="user-display" class="user-info">Cargando...</div>
+            </div>
+            <div class="stats-grid">
+                <div class="stat-card"><span class="stat-value" id="stat-properties">0</span><span
+                        class="stat-label">Propiedades</span></div>
+                <div class="stat-card"><span class="stat-value" id="stat-views">0</span><span
+                        class="stat-label">Vistas</span></div>
+                <div class="stat-card highlight"><span class="stat-value" id="stat-leads">0</span><span
+                        class="stat-label">Leads</span></div>
+            </div>
+            <div class="monetization-banner" style="margin-top:20px;">
+                <div class="banner-content">
+                    <h4>Plan Pro Seller</h4>
+                    <p>Destaca tus avisos ahora.</p>
+                </div>
+                <button class="btn-boost">Ver Planes</button>
+            </div>
+
+            <div id="my-properties-section" style="margin-top:2rem;">
+                <h3>Mis Publicaciones</h3>
+                <div id="my-properties-container"
+                    style="display: flex; gap: 15px; overflow-x: auto; padding: 10px 0; scroll-snap-type: x mandatory;">
+                    <p style="color:gray; font-size:0.8rem; text-align:center; width: 100%;">Cargando tus propiedades...
+                    </p>
+                </div>
+            </div>
+
+            <div id="leads-list-section" style="margin-top:2rem;">
+                <h3>Personas Interesadas (Leads)</h3>
+                <div id="leads-container"
+                    style="background:white; border-radius:15px; margin-top:10px; padding:10px; box-shadow: 0 4px 15px rgba(0,0,0,0.05);">
+                    <p style="color:gray; font-size:0.8rem; text-align:center;">Cargando interesados...</p>
+                </div>
+            </div>
+        </section>
+
+        <main id="main-content">
+            <div class="section-title">
+                <h2>Propiedades Destacadas</h2>
+            </div>
+            <div id="listings-grid" class="listings-grid"></div>
+        </main>
+
+        <!-- Bottom Nav -->
+        <nav class="bottom-nav">
+            <button class="nav-item active" id="nav-explorar"><i data-lucide="search"></i><span>Explorar</span></button>
+            <button class="nav-item"><i data-lucide="heart"></i><span>Favoritos</span></button>
+            <button class="nav-item"><i data-lucide="message-square"></i><span>Chats</span></button>
+            <button class="nav-item" id="nav-cuenta"><i data-lucide="settings"></i><span>Mi Cuenta</span></button>
+        </nav>
+    </div>
+
+    <!-- Modal Login -->
+    <div id="login-modal" class="modal-overlay hidden">
+        <div class="modal-content" style="max-width: 400px; margin: auto;">
+            <div class="modal-header">
+                <h3>Identifícate</h3><button class="close-modal">✕</button>
+            </div>
+            <form id="login-form" class="modal-body-auth">
+                <input type="email" id="login-email" placeholder="Email" required
+                    style="padding:12px; border-radius:8px; border:1px solid #ddd;">
+                <input type="password" id="login-pass" placeholder="Contraseña" required
+                    style="padding:12px; border-radius:8px; border:1px solid #ddd;">
+                <button type="submit" class="btn-submit">Entrar</button>
+                <div style="display:flex; justify-content:space-between; font-size:0.8rem;">
+                    <a href="#" onclick="showReset()" style="color:var(--primary);">¿Olvidaste tu clave?</a>
+                    <a href="#" onclick="showRegister()" style="color:var(--primary); font-weight:700;">Crear Cuenta</a>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Registro -->
+    <div id="register-modal" class="modal-overlay hidden">
+        <div class="modal-content" style="max-width: 400px; margin: auto;">
+            <div class="modal-header">
+                <h3>Crear Cuenta</h3><button class="close-modal">✕</button>
+            </div>
+            <form id="register-form" class="modal-body-auth">
+                <input type="text" id="reg-nombre" placeholder="Nombre completo" required
+                    style="padding:12px; border-radius:8px; border:1px solid #ddd;">
+                <input type="email" id="reg-email" placeholder="Email" required
+                    style="padding:12px; border-radius:8px; border:1px solid #ddd;">
+                <input type="tel" id="reg-telefono" placeholder="Teléfono / WhatsApp" required
+                    style="padding:12px; border-radius:8px; border:1px solid #ddd;">
+                <input type="password" id="reg-pass" placeholder="Contraseña" required
+                    style="padding:12px; border-radius:8px; border:1px solid #ddd;">
+                <button type="submit" class="btn-submit">Registrarme</button>
+                <p style="text-align:center; font-size:0.8rem;">¿Ya tienes cuenta? <a href="#" onclick="showLogin()"
+                        style="color:var(--primary);">Inicia sesión</a></p>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Reset -->
+    <div id="reset-modal" class="modal-overlay hidden">
+        <div class="modal-content" style="max-width: 400px; margin: auto;">
+            <div class="modal-header">
+                <h3>Nueva Contraseña</h3><button class="close-modal">✕</button>
+            </div>
+            <form id="reset-form" class="modal-body-auth">
+                <p style="font-size:0.8rem; color:gray;">Ingresa tu email y la nueva clave que deseas usar.</p>
+                <input type="email" id="reset-email" placeholder="Email registrado" required
+                    style="padding:12px; border-radius:8px; border:1px solid #ddd;">
+                <input type="password" id="reset-pass" placeholder="Nueva contraseña" required
+                    style="padding:12px; border-radius:8px; border:1px solid #ddd;">
+                <button type="submit" class="btn-submit">Cambiar Contraseña</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Publicar -->
+    <div id="publish-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Publicar</h3><button class="close-modal">✕</button>
+            </div>
+            <form id="publish-form">
+                <div class="form-group"><label>Título</label><input type="text" id="pub-titulo" required></div>
+                <div class="form-group"><label>Ubicación</label><input type="text" id="pub-ubicacion" required></div>
+                <div class="form-row">
+                    <div class="form-group"><label>Precio</label><input type="text" id="pub-precio" required></div>
+                    <div class="form-group"><label>Tipo</label><select id="pub-tipo">
+                            <option>Casas</option>
+                            <option>Deptos</option>
+                            <option>Oficinas</option>
+                        </select></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>Hab.</label><input type="number" id="pub-hab"></div>
+                    <div class="form-group"><label>Baños</label><input type="number" id="pub-banos"></div>
+                    <div class="form-group"><label>Metros (m²)</label><input type="number" id="pub-metros"></div>
+                </div>
+                <div class="form-group"><label>Descripción</label><textarea id="pub-descripcion"
+                        placeholder="Cuenta más sobre la propiedad..."
+                        style="width: 100%; min-height: 100px; padding: 10px; border-radius: 8px; border: 1px solid #ddd;"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Fotos</label>
+                    <div id="drop-zone" class="photo-upload-container">
+                        <input type="file" id="file-input" class="hidden-input" multiple accept="image/*">
+                        <div class="upload-placeholder"><i data-lucide="camera"></i>
+                            <p>Subir fotos</p>
+                        </div>
+                        <div id="preview-grid" class="preview-grid"></div>
+                    </div>
+                </div>
+                <button type="submit" class="btn-submit">Publicar Ahora</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Editar -->
+    <div id="edit-modal" class="modal-overlay hidden">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h3>Editar Propiedad</h3><button class="close-modal">✕</button>
+            </div>
+            <form id="edit-form">
+                <input type="hidden" id="edit-id">
+                <div class="form-group"><label>Título</label><input type="text" id="edit-titulo" required></div>
+                <div class="form-group"><label>Ubicación</label><input type="text" id="edit-ubicacion" required></div>
+                <div class="form-row">
+                    <div class="form-group"><label>Precio</label><input type="text" id="edit-precio" required></div>
+                    <div class="form-group"><label>Tipo</label><select id="edit-tipo">
+                            <option>Casas</option>
+                            <option>Deptos</option>
+                            <option>Oficinas</option>
+                        </select></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group"><label>Hab.</label><input type="number" id="edit-hab"></div>
+                    <div class="form-group"><label>Baños</label><input type="number" id="edit-banos"></div>
+                    <div class="form-group"><label>Metros (m²)</label><input type="number" id="edit-metros"></div>
+                </div>
+                <div class="form-group"><label>Descripción</label><textarea id="edit-descripcion"
+                        style="width: 100%; min-height: 100px; padding: 10px; border-radius: 8px; border: 1px solid #ddd;"></textarea>
+                </div>
+                <div class="form-group">
+                    <label>Imagen Actual</label>
+                    <div style="margin-bottom:10px;"><img id="edit-preview-img" src=""
+                            style="height:100px; border-radius:8px;"></div>
+                    <label>Cambiar Imagen (Opcional)</label>
+                    <div class="photo-upload-container">
+                        <input type="file" id="edit-file-input" class="hidden-input" accept="image/*">
+                        <div class="upload-placeholder"><i data-lucide="camera"></i>
+                            <p>Subir nueva foto</p>
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="btn-submit">Guardar Cambios</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Modal Planes (Monetización) -->
+    <div id="plans-modal" class="modal-overlay hidden">
+        <div class="modal-content" style="max-width: 450px; margin: auto;">
+            <div class="modal-header">
+                <h3>⭐ Plan Pro Seller</h3><button class="close-modal">✕</button>
+            </div>
+            <div class="modal-body" style="padding: 1.5rem;">
+                <p style="font-size: 0.9rem; color: gray; margin-bottom: 20px;">Tu propiedad aparecerá en los primeros
+                    resultados y tendrá un diseño destacado.</p>
+
+                <div class="plans-grid" style="display: grid; gap: 15px; margin-bottom: 20px;">
+                    <div class="plan-card active" data-plan-id="7d"
+                        style="border: 2px solid var(--primary); padding: 15px; border-radius: 12px; cursor: pointer; position: relative;">
+                        <div style="font-weight: 800; color: var(--primary);">7 DÍAS BOOST</div>
+                        <div class="plan-price" style="font-size: 1.2rem; font-weight: 900;">15.000 Gs.</div>
+                        <span style="position: absolute; top: 10px; right: 10px; color: gold;">★</span>
+                    </div>
+                    <div class="plan-card" data-plan-id="30d"
+                        style="border: 1px solid #ddd; padding: 15px; border-radius: 12px; cursor: pointer; opacity: 0.7;">
+                        <div style="font-weight: 800;">30 DÍAS FULL</div>
+                        <div class="plan-price" style="font-size: 1.2rem; font-weight: 900;">45.000 Gs.</div>
+                        <div style="font-size: 0.7rem; color: var(--primary);">MEJOR VALOR</div>
+                    </div>
+                </div>
+
+                <div id="payment-area" style="background: #f8fafc; padding: 15px; border-radius: 12px;">
+                    <label style="font-size: 0.7rem; font-weight: 700; color: gray;">DATOS DE TARJETA (SIMULADO)</label>
+                    <input type="text" placeholder="XXXX XXXX XXXX XXXX"
+                        style="width: 100%; padding: 10px; margin-top: 5px; border-radius: 6px; border: 1px solid #ddd;">
+                    <div style="display: flex; gap: 10px; margin-top: 10px;">
+                        <input type="text" placeholder="MM/YY"
+                            style="width: 50%; padding: 10px; border-radius: 6px; border: 1px solid #ddd;">
+                        <input type="text" placeholder="CVV"
+                            style="width: 50%; padding: 10px; border-radius: 6px; border: 1px solid #ddd;">
+                    </div>
+                </div>
+
+                <button id="confirm-payment-btn" class="btn-boost"
+                    style="width: 100%; margin-top: 20px; font-size: 1rem; padding: 15px;">
+                    Pagar y Activar Ahora
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Detalle -->
+    <div id="detail-modal" class="modal-overlay hidden">
+        <div class="modal-content full-sheet">
+            <button class="close-modal floating" onclick="closeDetail()"><i data-lucide="chevron-left"></i></button>
+            <div id="detail-dynamic-content"></div>
+            <div class="detail-actions-fixed">
+                <button class="btn-whatsapp"><i data-lucide="message-circle"></i> WhatsApp</button>
+                <button class="btn-primary" onclick="alert('Consulta enviada!')">Contactar Ahora</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Contacto Rápido -->
+    <div id="contact-lead-modal" class="modal-overlay hidden">
+        <div class="modal-content" style="max-width: 400px; margin: auto;">
+            <div class="modal-header">
+                <h3>¿Te interesa esta propiedad?</h3><button class="close-modal">✕</button>
+            </div>
+            <form id="contact-lead-form" class="modal-body-auth" style="padding:1rem;">
+                <p style="font-size:0.8rem; color:gray; margin-bottom:10px;">Déjanos tus datos para que el dueño te
+                    contacte.</p>
+                <input type="text" id="lead-nombre" placeholder="Tu Nombre completo" required
+                    style="padding:12px; border-radius:8px; border:1px solid #ddd;">
+                <input type="tel" id="lead-telefono" placeholder="Tu Teléfono / WhatsApp" required
+                    style="padding:12px; border-radius:8px; border:1px solid #ddd;">
+                <button type="submit" class="btn-submit" style="margin-top:10px;">Enviar Interés</button>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Detecta automáticamente la IP del servidor para que funcione en red local
+        const serverIP = window.location.hostname;
+        window.API_URL = `http://${serverIP}:3001/api`;
+        console.log("🔗 Conectando a API en:", window.API_URL);
+    </script>
+    <script src="main.js?v=network-fix" type="module"></script>
+</body>
+
+</html>
